@@ -29,6 +29,9 @@ func evidenceUploadCmd(rf *auth.RootFlags) *cobra.Command {
 		evidenceType string
 		source       string
 		evidenceID   string
+		newVersion   bool
+		renewal      bool
+		note         string
 		jsonOut      bool
 	)
 	cmd := &cobra.Command{
@@ -36,7 +39,9 @@ func evidenceUploadCmd(rf *auth.RootFlags) *cobra.Command {
 		Short: "Upload a file as evidence in the active workspace",
 		Long: "Uploads a file to the workspace's evidence store.\n\n" +
 			"By default a new evidence record is created and named after the file;\n" +
-			"pass --evidence to attach the file to an existing record instead.\n\n" +
+			"pass --evidence to attach the file to an existing record instead, and add\n" +
+			"--new-version to replace that record's current file as a new version\n" +
+			"(--renewal also moves its valid-through date forward from today).\n\n" +
 			"Files are de-duplicated by SHA-256 across the workspace: uploading bytes\n" +
 			"that are already here reports the existing record and uploads nothing.",
 		Args: cobra.ExactArgs(1),
@@ -52,6 +57,17 @@ func evidenceUploadCmd(rf *auth.RootFlags) *cobra.Command {
 			}
 			if c.cred.Token == "" {
 				return fmt.Errorf("evidence upload needs a signed-in session — run `episki auth login`")
+			}
+
+			if (newVersion || renewal || note != "") && evidenceID == "" {
+				return fmt.Errorf("--new-version, --renewal and --note need --evidence <id>")
+			}
+			if renewal || note != "" {
+				newVersion = true
+			}
+			forEvidence := ""
+			if newVersion {
+				forEvidence = evidenceID
 			}
 
 			path := args[0]
@@ -84,7 +100,7 @@ func evidenceUploadCmd(rf *auth.RootFlags) *cobra.Command {
 			// evidence row is created, which is what lets the duplicate answer
 			// be "use this record" rather than "delete the one you just made".
 			prep, err := appapi.PrepareEvidenceUpload(ctx, c.cfg.AppURL, c.cred.Token,
-				fileName, mimeType, info.Size(), checksum)
+				fileName, mimeType, info.Size(), checksum, forEvidence)
 			if err != nil {
 				return err
 			}
@@ -129,7 +145,8 @@ func evidenceUploadCmd(rf *auth.RootFlags) *cobra.Command {
 			// Step 3 — confirm and record. Core verifies the object is really
 			// there and reads its size from Storage rather than from us.
 			done, err := appapi.CompleteEvidenceUpload(ctx, c.cfg.AppURL, c.cred.Token,
-				targetID, prep.ArtifactID, fileName, mimeType, checksum)
+				targetID, prep.ArtifactID, fileName, mimeType, checksum,
+				appapi.VersionOptions{NewVersion: newVersion, Renewal: renewal, Note: note})
 			if err != nil {
 				if created {
 					// Say what exists, so the retry is informed: the record is
@@ -141,17 +158,26 @@ func evidenceUploadCmd(rf *auth.RootFlags) *cobra.Command {
 			}
 
 			if jsonOut {
-				return printJSON(mustJSON(map[string]any{
+				out := map[string]any{
 					"evidence_id": targetID,
 					"artifact_id": done.ArtifactID,
 					"name":        done.Name,
 					"size_bytes":  done.SizeBytes,
 					"mime_type":   done.MimeType,
-				}))
+				}
+				if done.Version != nil {
+					out["version"] = *done.Version
+				}
+				return printJSON(mustJSON(out))
 			}
 			verb := "Attached to"
-			if created {
+			switch {
+			case created:
 				verb = "Uploaded as"
+			case done.Version != nil:
+				verb = fmt.Sprintf("Version %d of", *done.Version)
+			case newVersion:
+				verb = "New version of"
 			}
 			fmt.Fprintf(cmd.ErrOrStderr(), "%s evidence %s\n  %s (%s, %s)\n",
 				verb, targetID, done.Name, done.MimeType, humanBytes(done.SizeBytes))
@@ -162,6 +188,9 @@ func evidenceUploadCmd(rf *auth.RootFlags) *cobra.Command {
 	cmd.Flags().StringVar(&evidenceType, "type", "", "Evidence type (e.g. export, attestation, screenshot)")
 	cmd.Flags().StringVar(&source, "source", "", "Where the evidence came from (e.g. a CI job or tool name)")
 	cmd.Flags().StringVar(&evidenceID, "evidence", "", "Attach to this existing evidence record instead of creating one")
+	cmd.Flags().BoolVar(&newVersion, "new-version", false, "Replace the --evidence record's current file as a new version")
+	cmd.Flags().BoolVar(&renewal, "renewal", false, "With --new-version: renew the record, moving its valid-through date forward")
+	cmd.Flags().StringVar(&note, "note", "", "With --new-version: a note on the version (at most 300 characters)")
 	cmd.Flags().BoolVar(&jsonOut, "json", false, "Emit the result as JSON")
 	return cmd
 }

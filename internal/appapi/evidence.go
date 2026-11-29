@@ -45,16 +45,37 @@ type CompleteResult struct {
 	Name       string `json:"name"`
 	SizeBytes  int64  `json:"size_bytes"`
 	MimeType   string `json:"mime_type"`
+	// Version is the new version number when the upload replaced the
+	// record's file (VersionOptions.NewVersion).
+	Version *int `json:"version,omitempty"`
+}
+
+// VersionOptions makes an upload replace a record's current file as a new
+// version instead of adding another file to it (core #476).
+type VersionOptions struct {
+	NewVersion bool
+	// Renewal moves the record's valid-through date forward from today, as
+	// the web app's renewal prompt does. Without it a replacement keeps the
+	// record's expiry: a corrected file is not evidence it is still valid.
+	Renewal bool
+	Note    string
 }
 
 // PrepareEvidenceUpload asks the app whether these bytes are new, and for a
 // signed URL to put them at if so. The bytes do not pass through it — a
 // serverless function body caps well below the 50 MiB the bucket allows.
-func PrepareEvidenceUpload(ctx context.Context, appURL, token, name, mimeType string, size int64, checksum string) (*PrepareResult, error) {
+//
+// forEvidenceID names the record a new version is for; it skips the
+// workspace-wide duplicate check, since re-uploading a corrected or renewed
+// file to the same record is the point.
+func PrepareEvidenceUpload(ctx context.Context, appURL, token, name, mimeType string, size int64, checksum, forEvidenceID string) (*PrepareResult, error) {
 	body := map[string]any{
 		"name":       name,
 		"size_bytes": size,
 		"checksum":   checksum,
+	}
+	if forEvidenceID != "" {
+		body["for_evidence_id"] = forEvidenceID
 	}
 	if mimeType != "" {
 		body["mime_type"] = mimeType
@@ -70,12 +91,21 @@ func PrepareEvidenceUpload(ctx context.Context, appURL, token, name, mimeType st
 // plus its edge to the evidence record. Core re-derives the storage path from
 // the authenticated workspace rather than trusting one sent back, and reads
 // the size from Storage rather than from us.
-func CompleteEvidenceUpload(ctx context.Context, appURL, token, evidenceID, artifactID, name, mimeType, checksum string) (*CompleteResult, error) {
+func CompleteEvidenceUpload(ctx context.Context, appURL, token, evidenceID, artifactID, name, mimeType, checksum string, v VersionOptions) (*CompleteResult, error) {
 	body := map[string]any{
 		"evidence_id": evidenceID,
 		"artifact_id": artifactID,
 		"name":        name,
 		"checksum":    checksum,
+	}
+	if v.NewVersion {
+		body["as_new_version"] = true
+		if v.Renewal {
+			body["renewal"] = true
+		}
+		if v.Note != "" {
+			body["version_note"] = v.Note
+		}
 	}
 	if mimeType != "" {
 		body["mime_type"] = mimeType

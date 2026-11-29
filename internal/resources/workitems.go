@@ -24,6 +24,8 @@ func workItemsCmd(rf *auth.RootFlags) *cobra.Command {
 	cmd.AddCommand(workItemsUpdateCmd(rf))
 	cmd.AddCommand(workItemsArchiveCmd(rf, true))
 	cmd.AddCommand(workItemsArchiveCmd(rf, false))
+	cmd.AddCommand(workItemCommentsCmd(rf))
+	cmd.AddCommand(workItemCommentCmd(rf))
 	return cmd
 }
 

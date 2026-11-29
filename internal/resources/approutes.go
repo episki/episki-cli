@@ -7,6 +7,7 @@ import (
 	"io"
 	"os"
 	"strings"
+	"unicode/utf8"
 
 	"github.com/episki/episki-cli/internal/appapi"
 	"github.com/episki/episki-cli/internal/auth"
@@ -163,7 +164,10 @@ func workItemCommentsCmd(rf *auth.RootFlags) *cobra.Command {
 			w := cmd.OutOrStdout()
 			for _, m := range rows {
 				fmt.Fprintf(w, "── %s  %s (%s)\n", field(m, "created_at"), field(m, "author_id"), field(m, "channel"))
-				fmt.Fprintln(w, strings.TrimSpace(field(m, "body")))
+				// The body verbatim: field() formats table cells and would turn
+				// a comment that is just a timestamp into a date.
+				body, _ := m["body"].(string)
+				fmt.Fprintln(w, strings.TrimSpace(body))
 				fmt.Fprintln(w)
 			}
 			return nil
@@ -179,20 +183,9 @@ func workItemCommentCmd(rf *auth.RootFlags) *cobra.Command {
 		Short: "Comment on a work item as yourself (- reads the comment from stdin)",
 		Args:  cobra.ExactArgs(2),
 		RunE: func(cmd *cobra.Command, args []string) error {
-			body := args[1]
-			if body == "-" {
-				b, err := io.ReadAll(io.LimitReader(cmd.InOrStdin(), 50001))
-				if err != nil {
-					return err
-				}
-				body = string(b)
-			}
-			body = strings.TrimSpace(body)
-			if body == "" {
-				return errors.New("empty comment")
-			}
-			if len(body) > 50000 {
-				return errors.New("comment is longer than 50,000 characters")
+			body, err := commentBody(args[1], cmd.InOrStdin())
+			if err != nil {
+				return err
 			}
 			ctx := cmd.Context()
 			c, err := connect(ctx, rf)
@@ -227,6 +220,33 @@ func workItemCommentCmd(rf *auth.RootFlags) *cobra.Command {
 			return nil
 		},
 	}
+}
+
+// maxCommentChars is core's limit on a message body (z.string().max(50000)).
+const maxCommentChars = 50000
+
+// commentBody reads the comment from the argument or stdin ("-"). Length is
+// checked on the raw input, before trimming: reading stdin stops at the
+// limit, so trimming first could pass a cut-off comment as a complete one.
+func commentBody(arg string, stdin io.Reader) (string, error) {
+	body := arg
+	if arg == "-" {
+		// A character is at most 4 bytes in UTF-8, so this reads enough to
+		// tell an over-long comment from one at the limit.
+		b, err := io.ReadAll(io.LimitReader(stdin, 4*maxCommentChars+1))
+		if err != nil {
+			return "", err
+		}
+		body = string(b)
+	}
+	if utf8.RuneCountInString(body) > maxCommentChars {
+		return "", fmt.Errorf("comment is longer than %d characters", maxCommentChars)
+	}
+	body = strings.TrimSpace(body)
+	if body == "" {
+		return "", errors.New("empty comment")
+	}
+	return body, nil
 }
 
 // ── recurring work ──────────────────────────────────────────────────────────

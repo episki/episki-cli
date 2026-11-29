@@ -28,15 +28,15 @@ func workItemsCmd(rf *auth.RootFlags) *cobra.Command {
 }
 
 const (
-	workItemListSelect = "id,ref,name,kind,priority,due_at,updated_at,statuses(name,category)"
-	workItemGetSelect  = "id,ref,name,kind,priority,due_at,completed_at,archived_at,owner_id," +
+	workItemListSelect = "id,ref,name,kind,priority,due_date,updated_at,statuses(name,category)"
+	workItemGetSelect  = "id,ref,name,kind,priority,due_date,completed_at,archived_at,owner_id," +
 		"responsible_owner_id,parent_id,status_id,status_group_id,created_at,updated_at,statuses(name,category)"
 )
 
 var workItemCols = []column{
 	{"id", "id"}, {"ref", "ref"}, {"name", "name"}, {"kind", "kind"},
 	{"status", "statuses.name"}, {"priority", "priority"},
-	{"due", "due_at"}, {"updated", "updated_at"},
+	{"due", "due_date"}, {"updated", "updated_at"},
 }
 
 func workItemsListCmd(rf *auth.RootFlags) *cobra.Command {
@@ -178,11 +178,12 @@ func workItemsUpdateCmd(rf *auth.RootFlags) *cobra.Command {
 				patch["name"] = newName
 			}
 			if due != "" {
-				t, err := parseDue(due)
+				day, err := parseDue(due)
 				if err != nil {
 					return err
 				}
-				patch["due_at"] = t.Format(time.RFC3339)
+				// due_date is a calendar day (core #918), not an instant.
+				patch["due_date"] = day
 			}
 			if status != "" {
 				// The DB constraint work_items_status_group_matches_status
@@ -309,13 +310,15 @@ func resolveStatus(c *conn, statusGroupID *string, name string) (statusID, group
 	}
 }
 
-// parseDue accepts a bare date or a full RFC3339 timestamp.
-func parseDue(s string) (time.Time, error) {
-	if t, err := time.Parse(time.RFC3339, s); err == nil {
-		return t, nil
-	}
+// parseDue accepts a bare date or a full RFC3339 timestamp and returns the
+// calendar day (YYYY-MM-DD) to store. A timestamp keeps the day as written in
+// its own offset, so 2026-11-20T23:00:00-05:00 is the 20th, not the 21st UTC.
+func parseDue(s string) (string, error) {
 	if t, err := time.Parse("2006-01-02", s); err == nil {
-		return t, nil
+		return t.Format("2006-01-02"), nil
 	}
-	return time.Time{}, fmt.Errorf("invalid --due %q (want YYYY-MM-DD or RFC3339)", s)
+	if t, err := time.Parse(time.RFC3339, s); err == nil {
+		return t.Format("2006-01-02"), nil
+	}
+	return "", fmt.Errorf("invalid --due %q (want YYYY-MM-DD or RFC3339)", s)
 }

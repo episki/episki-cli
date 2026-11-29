@@ -6,7 +6,9 @@ import (
 )
 
 // Column shapes below are pinned to the base repo's generated types
-// (core/app/types/database-generated.types.ts, public schema). Heavy JSON
+// (core/app/types/database-generated.types.ts, public schema). Days someone
+// picks (due, valid-through, review and exception dates) are `date` columns
+// named *_date or valid_through since core #918; instants stay *_at. Heavy JSON
 // columns (TipTap description/content, payload) are deliberately excluded.
 //
 // The kinds covered here are a subset of core's entity registry
@@ -53,12 +55,12 @@ func evidenceCmd(rf *auth.RootFlags) *cobra.Command {
 		use:        "evidence",
 		short:      "Evidence records in the workspace",
 		table:      "evidence",
-		listSelect: "id,name,evidence_type,source,collected_at,valid_until,updated_at",
-		getSelect:  "id,name,evidence_type,source,collected_at,valid_until,owner_id,created_at,updated_at",
+		listSelect: "id,name,evidence_type,source,collected_at,valid_through,updated_at",
+		getSelect:  "id,name,evidence_type,source,collected_at,valid_through,owner_id,created_at,updated_at",
 		cols: []column{
 			{"id", "id"}, {"name", "name"}, {"type", "evidence_type"},
 			{"source", "source"}, {"collected", "collected_at"},
-			{"valid until", "valid_until"}, {"updated", "updated_at"},
+			{"valid through", "valid_through"}, {"updated", "updated_at"},
 		},
 	}.command(rf)
 	cmd.AddCommand(evidenceUploadCmd(rf))
@@ -98,20 +100,20 @@ func risksCmd(rf *auth.RootFlags) *cobra.Command {
 func vendorsCmd(rf *auth.RootFlags) *cobra.Command {
 	// The vendor record absorbed subprocessors in core #346, so this is the
 	// single third-party row: tier and status drive the review cycle, and
-	// next_review_at is maintained by a trigger, not by clients.
+	// next_review_date is maintained by a trigger, not by clients.
 	return resourceSpec{
 		use:        "vendors",
 		short:      "Third-party vendors in the workspace",
 		table:      "vendors",
-		listSelect: "id,name,tier,status,data_classification,next_review_at,updated_at,vendor_categories(name)",
+		listSelect: "id,name,tier,status,data_classification,next_review_date,updated_at,vendor_categories(name)",
 		getSelect: "id,name,tier,status,purpose,data_classification,regions,mfa_required,sso_enabled," +
 			"annual_spend_usd,contract_start_date,contract_end_date,review_frequency_months," +
-			"last_reviewed_at,next_review_at,last_monitored_at,owner_id,responsible_owner_id," +
+			"last_reviewed_at,last_reviewed_date,next_review_date,last_monitored_at,owner_id,responsible_owner_id," +
 			"created_at,updated_at,vendor_categories(name)",
 		cols: []column{
 			{"id", "id"}, {"name", "name"}, {"tier", "tier"}, {"status", "status"},
 			{"category", "vendor_categories.name"}, {"data", "data_classification"},
-			{"next review", "next_review_at"}, {"updated", "updated_at"},
+			{"next review", "next_review_date"}, {"updated", "updated_at"},
 		},
 	}.command(rf)
 }
@@ -152,13 +154,13 @@ func exceptionsCmd(rf *auth.RootFlags) *cobra.Command {
 		use:        "exceptions",
 		short:      "Control exceptions in the workspace",
 		table:      "exceptions",
-		listSelect: "id,name,status,assertion_slug,starts_at,ends_at,updated_at",
-		getSelect: "id,name,status,assertion_slug,match_field,starts_at,ends_at," +
+		listSelect: "id,name,status,assertion_slug,start_date,end_date,updated_at",
+		getSelect: "id,name,status,assertion_slug,match_field,start_date,end_date," +
 			"approved_at,approver_id,owner_id,created_at,updated_at",
 		cols: []column{
 			{"id", "id"}, {"name", "name"}, {"status", "status"},
-			{"assertion", "assertion_slug"}, {"starts", "starts_at"},
-			{"ends", "ends_at"}, {"updated", "updated_at"},
+			{"assertion", "assertion_slug"}, {"starts", "start_date"},
+			{"ends", "end_date"}, {"updated", "updated_at"},
 		},
 	}.command(rf)
 }

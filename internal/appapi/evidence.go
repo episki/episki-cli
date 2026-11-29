@@ -95,9 +95,14 @@ func CompleteEvidenceUpload(ctx context.Context, appURL, token, evidenceID, arti
 // which is exactly why the evidence bucket can stay closed to `authenticated`
 // while uploads still work.
 func UploadSignedBytes(ctx context.Context, supabaseURL, apiKey string, p *PrepareResult, r io.Reader, size int64) error {
+	return putSigned(ctx, supabaseURL, apiKey, EvidenceBucket, p.StoragePath, p.UploadToken, p.ContentType, r, size)
+}
+
+// putSigned PUTs bytes to a one-shot signed upload path in any bucket.
+func putSigned(ctx context.Context, supabaseURL, apiKey, bucket, path, token, contentType string, r io.Reader, size int64) error {
 	endpoint := strings.TrimRight(supabaseURL, "/") +
-		"/storage/v1/object/upload/sign/" + EvidenceBucket + "/" + p.StoragePath +
-		"?token=" + url.QueryEscape(p.UploadToken)
+		"/storage/v1/object/upload/sign/" + bucket + "/" + path +
+		"?token=" + url.QueryEscape(token)
 
 	req, err := http.NewRequestWithContext(ctx, http.MethodPut, endpoint, r)
 	if err != nil {
@@ -105,7 +110,7 @@ func UploadSignedBytes(ctx context.Context, supabaseURL, apiKey string, p *Prepa
 	}
 	req.ContentLength = size
 	req.Header.Set("apikey", apiKey)
-	req.Header.Set("Content-Type", p.ContentType)
+	req.Header.Set("Content-Type", contentType)
 	req.Header.Set("Cache-Control", "max-age=3600")
 	req.Header.Set("x-upsert", "false")
 

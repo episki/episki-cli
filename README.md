@@ -78,6 +78,7 @@ episki [resource] <command> [flags...]
 | `obligations` | `list`, `get <id\|ref>` |
 | `exceptions` | `list`, `get <id>` |
 | `goals` | `list`, `get <id>` |
+| `terraform` (`tf`) | `push --stack <label> --file <path\|->`, `uploads` |
 
 Assessments, reviews, decisions and the rest of the work-item kinds are
 `work-items list --kind <kind>` — they all live in one table.
@@ -105,6 +106,26 @@ The bucket accepts PDF, ZIP, PNG/JPEG/WebP/GIF, Word/Excel, and plain
 text/CSV/Markdown, up to 50 MiB. The bytes go straight from your machine to
 storage on a short-lived signed URL; the app only ever sees the file's name,
 size, and hash.
+
+## Terraform
+
+`episki terraform push` sends a Terraform state into the workspace's asset
+inventory. Its resources merge with what your cloud integrations discover, and
+episki shows drift both ways: what Terraform declares that the cloud no longer
+has, and what the cloud has that no stack declares. Run it after each apply:
+
+```sh
+terraform show -json > state.json && episki terraform push --stack prod/network --file state.json
+terraform show -json | episki terraform push --stack prod/network --file - --wait
+episki terraform uploads --stack prod/network   # recent uploads and their parse status
+```
+
+It takes a raw `terraform.tfstate` (format 4) or `terraform show -json` of a
+state or a saved plan, up to 50 MiB. Uploads with the same `--stack` replace
+each other's resources. The file is parsed by a worker and deleted; only
+resource addresses, types, providers, ids, names, regions and tags are kept.
+`--wait` blocks until it's parsed and exits non-zero if parsing fails, which is
+what you want in a pipeline. Needs the workspace's asset inventory turned on.
 
 ## Authentication
 

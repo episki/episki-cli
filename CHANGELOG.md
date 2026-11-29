@@ -1,5 +1,19 @@
 # Changelog
 
+## [1.2.0](https://github.com/episki/episki-cli/compare/v1.1.2...v1.2.0) (2026-11-29)
+
+
+### Features
+
+* **auth:** sign in through episki's consent page; explain withheld workspaces ([#16](https://github.com/episki/episki-cli/issues/16)) ([ee18efa](https://github.com/episki/episki-cli/commit/ee18efac7a6c023f87e7c8c0dbcfa3d42a78ac33))
+* evidence verify and versioned uploads, work-item comments, recurring work ([#17](https://github.com/episki/episki-cli/issues/17)) ([95d2327](https://github.com/episki/episki-cli/commit/95d23270665dbbc633820c86bf0ce863e7501441))
+* **terraform:** push Terraform state into the asset inventory ([#15](https://github.com/episki/episki-cli/issues/15)) ([3f99074](https://github.com/episki/episki-cli/commit/3f99074c609106fe4ce0b07df2e153a040a15243))
+
+
+### Bug Fixes
+
+* **resources:** follow core's picked-day columns (due_date, valid_through, ...) ([#14](https://github.com/episki/episki-cli/issues/14)) ([551fd82](https://github.com/episki/episki-cli/commit/551fd823f664dcc2691fff63d587335609dbf223))
+
 ## [1.1.2](https://github.com/episki/episki-cli/compare/v1.1.1...v1.1.2) (2026-11-17)
 
 

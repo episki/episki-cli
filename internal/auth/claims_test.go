@@ -99,3 +99,23 @@ func TestDecodeClaimsUnpaddedPayload(t *testing.T) {
 		t.Errorf("WorkspaceID = %q, want %q", got, "ws-1")
 	}
 }
+
+func TestWorkspaceWithheld(t *testing.T) {
+	cases := map[string]string{
+		`{"app_metadata":{"workspace_id":"ws-1"}}`:                             "",
+		`{"app_metadata":{}}`:                                                  "",
+		`{"app_metadata":{"mfa_required":true}}`:                               "two-factor",
+		`{"app_metadata":{"sso_required":"sso_required"}}`:                     "requires single sign-on",
+		`{"app_metadata":{"sso_required":"sso_expired"}}`:                      "has expired",
+		`{"app_metadata":{"mfa_required":true,"sso_required":"sso_required"}}`: "single sign-on",
+	}
+	for payload, want := range cases {
+		got := WorkspaceWithheld(jwt(payload))
+		if want == "" && got != "" || want != "" && !strings.Contains(got, want) {
+			t.Errorf("WorkspaceWithheld(%s) = %q, want it to mention %q", payload, got, want)
+		}
+	}
+	if WorkspaceWithheld("not-a-jwt") != "" {
+		t.Error("garbage token produced a reason")
+	}
+}

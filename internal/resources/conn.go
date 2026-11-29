@@ -39,14 +39,16 @@ func (c *conn) workspaceID() string { return auth.WorkspaceID(c.cred.Token) }
 // errNoWorkspace explains the empty-claim state instead of letting RLS
 // silently return zero rows, which reads as "no data" to a new user.
 var errNoWorkspace = errors.New(
-	"no workspace selected — run `episki workspaces use <id|slug>`\n" +
-		"(or switch workspaces at the web app, then `episki auth refresh`)")
+	"no workspace selected — run `episki workspaces list`, then `episki workspaces use <id|slug>`")
 
 // requireWorkspace returns the JWT workspace claim, erroring when absent.
 // Workspace-scoped RLS guarantees every entity read is empty without it.
 func (c *conn) requireWorkspace() (string, error) {
 	ws := c.workspaceID()
 	if ws == "" {
+		if why := auth.WorkspaceWithheld(c.cred.Token); why != "" {
+			return "", fmt.Errorf("episki withheld the workspace from this session: %s", why)
+		}
 		return "", errNoWorkspace
 	}
 	return ws, nil

@@ -58,6 +58,8 @@ func refreshCmd() *cobra.Command {
 			}
 			if ws := WorkspaceID(refreshed.AccessToken); ws != "" {
 				fmt.Fprintf(os.Stderr, "Session refreshed. Active workspace: %s\n", ws)
+			} else if why := WorkspaceWithheld(refreshed.AccessToken); why != "" {
+				fmt.Fprintf(os.Stderr, "Session refreshed, but episki withheld the workspace: %s\n", why)
 			} else {
 				fmt.Fprintln(os.Stderr, "Session refreshed. No workspace selected — run `episki workspaces use <id|slug>`.")
 			}
@@ -74,6 +76,13 @@ func loginCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:   "login",
 		Short: "Sign in via your browser, or with an emailed code (--email)",
+		Long: "Signs in through your browser: episki asks you to approve the CLI, and the\n" +
+			"approval carries your sign-in (including two-factor and single sign-on) to\n" +
+			"the CLI. Required for accounts with two-factor and for workspaces that\n" +
+			"require SSO.\n\n" +
+			"--email signs in with a code emailed to you instead, for machines without a\n" +
+			"browser. Those sessions can't hold a workspace if your account has\n" +
+			"two-factor or the workspace requires SSO.",
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			// Email flows get longer: delivery lag plus inbox checking
 			// regularly exceeds the 5 minutes a browser redirect needs.
@@ -102,8 +111,10 @@ func loginCmd() *cobra.Command {
 				// endpoint, and that page hands the session to the browser,
 				// not to this CLI. See LoginWithMagicLink's caveat.
 				s, err = LoginWithOTP(ctx, email, "")
-			default:
+			case provider != "":
 				s, err = Login(ctx, LoginOptions{Provider: provider})
+			default:
+				s, err = LoginWithConsent(ctx)
 			}
 			if err != nil {
 				return err
@@ -113,10 +124,19 @@ func loginCmd() *cobra.Command {
 				who = "session active"
 			}
 			fmt.Fprintf(os.Stderr, "Logged in as %s\n", who)
+			switch ws, why := WorkspaceID(s.AccessToken), WorkspaceWithheld(s.AccessToken); {
+			case ws != "":
+				fmt.Fprintf(os.Stderr, "Active workspace: %s\n", ws)
+			case why != "":
+				fmt.Fprintf(os.Stderr, "Note: episki withheld your workspace from this session: %s\n", why)
+			default:
+				fmt.Fprintln(os.Stderr, "No workspace selected yet — run `episki workspaces list`, then `episki workspaces use <id|slug>`.")
+			}
 			return nil
 		},
 	}
-	cmd.Flags().StringVar(&provider, "provider", "", "OAuth provider routed through Supabase Auth (e.g. google, github)")
+	cmd.Flags().StringVar(&provider, "provider", "", "Sign in directly with a social provider routed through Supabase Auth (legacy)")
+	_ = cmd.Flags().MarkHidden("provider")
 	cmd.Flags().StringVar(&email, "email", "", "Sign in with a code emailed to this address instead of the browser OAuth flow")
 	cmd.Flags().StringVar(&code, "code", "", "Verify an emailed one-time code non-interactively (requires --email)")
 	cmd.Flags().BoolVar(&link, "link", false, "Finish the --email flow by clicking the emailed link instead of typing the code")
@@ -176,6 +196,8 @@ func RunStatus(ctx context.Context, rf *RootFlags) error {
 			label = fmt.Sprintf("%s (%s)", cfg.Workspace.Name, ws)
 		}
 		fmt.Fprintf(os.Stdout, "  Workspace: %s\n", label)
+	} else if why := WorkspaceWithheld(cred.Token); why != "" {
+		fmt.Fprintf(os.Stdout, "  Workspace: withheld — %s\n", why)
 	} else {
 		fmt.Fprintln(os.Stdout, "  Workspace: none — run `episki workspaces use <id|slug>`")
 	}

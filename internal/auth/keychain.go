@@ -22,6 +22,11 @@ type Session struct {
 	AccessExpiresAt time.Time `json:"access_expires_at,omitempty"`
 	Email           string    `json:"email,omitempty"`
 	UserID          string    `json:"user_id,omitempty"`
+	// ClientID and TokenURL are set for sessions from the OAuth consent
+	// flow: their refresh goes to the OAuth server's token endpoint with the
+	// CLI's client id, not to GoTrue's own /token.
+	ClientID string `json:"client_id,omitempty"`
+	TokenURL string `json:"token_url,omitempty"`
 }
 
 // IsExpired reports whether the access token has expired (or is within the

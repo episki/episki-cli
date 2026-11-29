@@ -114,13 +114,21 @@ Postgres** — the CLI grants no permissions of its own; whatever your user can
 see and do in [app.episki.com](https://app.episki.com) is what you can see
 and do here.
 
-`episki auth login` runs an OAuth PKCE flow against episki's auth in your
-browser. Tokens are stored in your OS keychain and refreshed automatically.
+`episki auth login` opens your browser, where episki asks you to approve the
+CLI, the same way you'd connect an MCP client. The approval carries your
+sign-in to the CLI, including two-factor and single sign-on, so this is the
+login to use if your account has an authenticator app or your workspace
+requires SSO. Tokens are stored in your OS keychain and refreshed
+automatically. The CLI registers itself with episki's OAuth server on first
+login and reuses that registration afterwards (saved under `[oauth]` in the
+config file; it is not a secret).
 
 `episki auth login --email you@example.com` signs in with a 6-digit code
 emailed to you, which the CLI then prompts for — no browser round-trip. Add
 `--code <n>` to pass a code from a previous send non-interactively, which is
-the shape CI wants.
+the shape CI wants. episki won't grant a workspace to a code session if your
+account has two-factor or the workspace requires SSO; the CLI says so and
+points you to the browser login.
 
 Credentials are resolved in this order:
 
@@ -143,8 +151,11 @@ entity commands would return nothing — so the CLI errors with a hint instead.
 
 - `episki workspaces use <id|slug>` asks the episki app to stamp the claim,
   then refreshes your session so the new token carries it.
-- If you switch workspaces in the web app instead, run `episki auth refresh`
-  to pick the change up.
+- Each session keeps its own workspace: switching in the web app (or another
+  terminal) doesn't move this one, and `workspaces use` here doesn't move the
+  browser.
+- If episki withholds the workspace (two-factor or SSO not satisfied by this
+  session), `auth status` and every command say why and how to fix it.
 - `episki auth status` and `episki workspaces current` show the active
   workspace.
 

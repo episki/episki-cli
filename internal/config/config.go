@@ -29,6 +29,11 @@ type Config struct {
 	// never use these values as a filter source.
 	Workspace Workspace `toml:"workspace,omitempty"`
 
+	// OAuth is the CLI's own registration with the project's OAuth server,
+	// made on first `episki auth login`. Not a secret: a public client whose
+	// sign-ins still need the person's approval in the browser.
+	OAuth OAuthClient `toml:"oauth,omitempty"`
+
 	LastUpdateCheckUnix int64 `toml:"last_update_check_unix,omitempty"`
 }
 
@@ -44,6 +49,16 @@ type Supabase struct {
 	// Provider is the default OAuth provider used by `episki auth login`,
 	// e.g. "google" or "azure". Override per-invocation with `--provider`.
 	Provider string `toml:"provider,omitempty"`
+}
+
+// OAuthClient is a dynamically registered public OAuth client. The redirect
+// URI (a loopback port) is matched exactly, so it is reused with the client.
+type OAuthClient struct {
+	ClientID    string `toml:"client_id,omitempty"`
+	RedirectURI string `toml:"redirect_uri,omitempty"`
+	// ProjectURL is the Supabase project the client was registered with, so
+	// pointing the CLI at another project registers afresh.
+	ProjectURL string `toml:"project_url,omitempty"`
 }
 
 // Workspace is the last workspace selected via `episki workspaces use`.

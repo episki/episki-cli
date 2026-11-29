@@ -148,7 +148,9 @@ func appPostJSON(ctx context.Context, appURL, path, token string, body any, out 
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode/100 != 2 {
-		return fmt.Errorf("%s: %s", strings.TrimPrefix(path, "/api/"), appError(resp))
+		e := appError(resp)
+		e.Route = strings.TrimPrefix(path, "/api/")
+		return e
 	}
 	if out == nil {
 		return nil
@@ -156,20 +158,48 @@ func appPostJSON(ctx context.Context, appURL, path, token string, body any, out 
 	return json.NewDecoder(resp.Body).Decode(out)
 }
 
+// Error is a non-2xx answer from an app route. Code is Nitro's machine
+// readable `data.code` when the route sets one (e.g. "mfa_required",
+// "sso_required" from switch-workspace).
+type Error struct {
+	Route   string
+	Status  string
+	Code    string
+	Message string
+}
+
+func (e *Error) Error() string {
+	prefix := e.Status
+	if e.Route != "" {
+		prefix = e.Route + ": " + e.Status
+	}
+	if e.Message == "" {
+		return prefix
+	}
+	return prefix + ": " + e.Message
+}
+
 // appError pulls the human half out of a Nitro error body, which puts the
 // useful sentence in statusMessage and a stack-ish blob around it.
-func appError(resp *http.Response) string {
+func appError(resp *http.Response) *Error {
 	raw, _ := io.ReadAll(io.LimitReader(resp.Body, 8<<10))
+	out := &Error{Status: resp.Status}
 	var e struct {
 		StatusMessage string `json:"statusMessage"`
 		Message       string `json:"message"`
+		Data          struct {
+			Code string `json:"code"`
+		} `json:"data"`
 	}
 	if json.Unmarshal(raw, &e) == nil {
+		out.Code = e.Data.Code
 		for _, m := range []string{e.StatusMessage, e.Message} {
 			if m != "" {
-				return fmt.Sprintf("%s: %s", resp.Status, m)
+				out.Message = m
+				return out
 			}
 		}
 	}
-	return fmt.Sprintf("%s: %s", resp.Status, strings.TrimSpace(string(raw)))
+	out.Message = strings.TrimSpace(string(raw))
+	return out
 }

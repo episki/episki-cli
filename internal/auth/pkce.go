@@ -19,7 +19,9 @@ import (
 	"github.com/pkg/browser"
 )
 
-// LoginOptions controls the Supabase Auth PKCE flow.
+// LoginOptions controls the legacy social-provider PKCE flow
+// (`episki auth login --provider`). The default browser sign-in is
+// LoginWithConsent.
 type LoginOptions struct {
 	// Provider overrides config.Supabase.Provider for this login (e.g. "google").
 	Provider string
@@ -196,14 +198,25 @@ func RefreshSession(ctx context.Context, prev *Session) (*Session, error) {
 	if prev == nil || prev.RefreshToken == "" {
 		return nil, errors.New("no refresh token available; run `episki auth login`")
 	}
-	body, _ := json.Marshal(map[string]string{
-		"refresh_token": prev.RefreshToken,
-	})
-	tok, err := supabaseTokenRequest(ctx, cfg.Supabase, "refresh_token", body)
+	var tok *supabaseTokenResp
+	if prev.ClientID != "" && prev.TokenURL != "" {
+		tok, err = oauthTokenRequest(ctx, cfg.Supabase, prev.TokenURL, url.Values{
+			"grant_type":    {"refresh_token"},
+			"refresh_token": {prev.RefreshToken},
+			"client_id":     {prev.ClientID},
+		})
+	} else {
+		body, _ := json.Marshal(map[string]string{
+			"refresh_token": prev.RefreshToken,
+		})
+		tok, err = supabaseTokenRequest(ctx, cfg.Supabase, "refresh_token", body)
+	}
 	if err != nil {
 		return nil, err
 	}
 	next := newSessionFromToken(tok)
+	next.ClientID, next.TokenURL = prev.ClientID, prev.TokenURL
+	fillIdentityFromToken(next)
 	if next.Email == "" {
 		next.Email = prev.Email
 	}

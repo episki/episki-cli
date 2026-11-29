@@ -120,9 +120,10 @@ func workspacesUseCmd(rf *auth.RootFlags) *cobra.Command {
 	return &cobra.Command{
 		Use:   "use <id|slug>",
 		Short: "Switch the active workspace",
-		Long: "Switches the active workspace by asking the episki app to stamp the\n" +
-			"workspace claim onto your auth user, then refreshing the local session\n" +
-			"so the new JWT carries it. All workspace-scoped commands follow the claim.",
+		Long: "Switches this CLI session's workspace by asking the episki app to pin\n" +
+			"it, then refreshing the session so the new token carries the claim. All\n" +
+			"workspace-scoped commands follow the claim. Other sessions (the web app,\n" +
+			"MCP clients) keep their own workspace.",
 		Args: cobra.ExactArgs(1),
 		RunE: func(cmd *cobra.Command, args []string) error {
 			ctx := cmd.Context()
@@ -156,14 +157,28 @@ func workspacesUseCmd(rf *auth.RootFlags) *cobra.Command {
 			}
 
 			if err := appapi.SwitchWorkspace(ctx, c.cfg.AppURL, c.cred.Token, target.ID); err != nil {
-				return fmt.Errorf("%w\nFallback: switch workspaces at %s, then run `episki auth refresh`", err, c.cfg.AppURL)
+				var ae *appapi.Error
+				if errors.As(err, &ae) {
+					switch ae.Code {
+					case "mfa_required":
+						return fmt.Errorf("can't switch to %s: %s", target.Name, auth.WithheldReason(true, ""))
+					case "sso_required", "sso_expired":
+						return fmt.Errorf("can't switch to %s: %s", target.Name, auth.WithheldReason(false, ae.Code))
+					}
+				}
+				return err
 			}
 
+			// Core pins each session to a workspace and the switch moves only
+			// this session's pin, so the refreshed token is what proves it.
 			refreshed, err := auth.RefreshSession(ctx, c.cred.Session)
 			if err != nil {
 				return fmt.Errorf("workspace switched but token refresh failed: %w\nRun `episki auth refresh` to finish", err)
 			}
 			if got := auth.WorkspaceID(refreshed.AccessToken); got != target.ID {
+				if why := auth.WorkspaceWithheld(refreshed.AccessToken); why != "" {
+					return fmt.Errorf("switched, but episki withheld %s from this session: %s", target.Name, why)
+				}
 				return fmt.Errorf("workspace claim did not stick (token carries %q) — check your membership and try again", got)
 			}
 

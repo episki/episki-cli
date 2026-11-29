@@ -183,9 +183,8 @@ func workspacesUseCmd(rf *auth.RootFlags) *cobra.Command {
 			}
 
 			// Display-only bookkeeping; the JWT claim stays the authority.
-			cfg := c.cfg
-			cfg.Workspace = config.Workspace{ID: target.ID, Name: target.Name}
-			if err := config.Save(cfg); err != nil {
+			ws := config.Workspace{ID: target.ID, Name: target.Name}
+			if err := config.Update(func(cfg *config.Config) { cfg.Workspace = ws }); err != nil {
 				fmt.Fprintf(os.Stderr, "warning: could not save config: %v\n", err)
 			}
 

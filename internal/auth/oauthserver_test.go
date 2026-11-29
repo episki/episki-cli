@@ -170,3 +170,36 @@ func TestLoopbackForReusesTheRegisteredPort(t *testing.T) {
 }
 
 func netListen() (net.Listener, error) { return net.Listen("tcp", "127.0.0.1:0") }
+
+// A request without this login's state must not end the login: not a stray
+// success, and not a forged error either.
+func TestCallbackIgnoresRequestsWithoutTheState(t *testing.T) {
+	l, err := netListen()
+	if err != nil {
+		t.Fatal(err)
+	}
+	base := "http://" + l.Addr().String() + "/callback"
+	prev := openBrowser
+	openBrowser = func(string) error {
+		go func() {
+			for _, q := range []string{
+				"?error=access_denied&state=wrong",
+				"?error=access_denied",
+				"?code=stolen&state=wrong",
+				"?code=good&state=s-1",
+			} {
+				resp, err := http.Get(base + q)
+				if err == nil {
+					resp.Body.Close()
+				}
+			}
+		}()
+		return nil
+	}
+	t.Cleanup(func() { openBrowser = prev })
+
+	code, err := awaitCallback(t.Context(), l, "s-1", "http://unused")
+	if err != nil || code != "good" {
+		t.Fatalf("awaitCallback = %q, %v; want the code from the request carrying the state", code, err)
+	}
+}

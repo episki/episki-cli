@@ -2,6 +2,7 @@ package auth
 
 import (
 	"context"
+	"crypto/subtle"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -147,8 +148,8 @@ func LoginWithConsent(ctx context.Context) (*Session, error) {
 		if err != nil {
 			return nil, err
 		}
-		cfg.OAuth = config.OAuthClient{ClientID: clientID, RedirectURI: redirectURI, ProjectURL: cfg.Supabase.URL}
-		if err := config.Save(cfg); err != nil {
+		reg := config.OAuthClient{ClientID: clientID, RedirectURI: redirectURI, ProjectURL: cfg.Supabase.URL}
+		if err := config.Update(func(c *config.Config) { c.OAuth = reg }); err != nil {
 			fmt.Fprintf(stderr(), "warning: could not save the CLI's OAuth client to config: %v\n", err)
 		}
 	}
@@ -205,6 +206,14 @@ func awaitCallback(ctx context.Context, listener net.Listener, state, authorizeU
 	mux := http.NewServeMux()
 	mux.HandleFunc("/callback", func(w http.ResponseWriter, r *http.Request) {
 		q := r.URL.Query()
+		// State first, for errors too: only the authorization server's
+		// redirect for THIS login knows it. Anything else that reaches the
+		// loopback port (another tab, a local process) is refused without
+		// ending the pending login.
+		if subtle.ConstantTimeCompare([]byte(q.Get("state")), []byte(state)) != 1 {
+			writeBrowserResponse(w, false, "This sign-in link doesn't match the one the CLI is waiting for.")
+			return
+		}
 		var res result
 		switch {
 		case q.Get("error") != "":
@@ -213,8 +222,6 @@ func awaitCallback(ctx context.Context, listener net.Listener, state, authorizeU
 				msg = q.Get("error")
 			}
 			res.err = fmt.Errorf("sign-in was not approved: %s", msg)
-		case q.Get("state") != state:
-			res.err = errors.New("sign-in state mismatch — start again with `episki auth login`")
 		case q.Get("code") == "":
 			res.err = errors.New("sign-in returned no authorization code")
 		default:

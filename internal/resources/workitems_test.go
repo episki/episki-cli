@@ -38,25 +38,24 @@ func TestIsUUID(t *testing.T) {
 }
 
 func TestParseDue(t *testing.T) {
-	t.Run("bare date", func(t *testing.T) {
-		got, err := parseDue("2026-09-01")
-		if err != nil {
-			t.Fatalf("parseDue: %v", err)
-		}
-		if got.Format("2006-01-02") != "2026-09-01" {
-			t.Errorf("parsed %s, want 2026-09-01", got)
-		}
-	})
-
-	t.Run("rfc3339 keeps the time", func(t *testing.T) {
-		got, err := parseDue("2026-09-01T17:30:00Z")
-		if err != nil {
-			t.Fatalf("parseDue: %v", err)
-		}
-		if got.Hour() != 17 || got.Minute() != 30 {
-			t.Errorf("parsed %s, want 17:30 preserved", got)
-		}
-	})
+	cases := map[string]string{
+		"2026-09-01": "2026-09-01",
+		// A timestamp keeps the day in its own offset, not the UTC day.
+		"2026-09-01T17:30:00Z":      "2026-09-01",
+		"2026-09-01T23:30:00-05:00": "2026-09-01",
+		"2026-09-02T00:30:00+09:00": "2026-09-02",
+	}
+	for in, want := range cases {
+		t.Run(in, func(t *testing.T) {
+			got, err := parseDue(in)
+			if err != nil {
+				t.Fatalf("parseDue: %v", err)
+			}
+			if got != want {
+				t.Errorf("parseDue(%q) = %q, want %q", in, got, want)
+			}
+		})
+	}
 
 	for _, in := range []string{"", "tomorrow", "09/01/2026", "2026-13-01", "2026-9-1"} {
 		t.Run("rejects "+in, func(t *testing.T) {

@@ -17,6 +17,7 @@ func Register(root *cobra.Command, rf *auth.RootFlags) {
 	root.AddCommand(controlsCmd(rf))
 	root.AddCommand(programsCmd(rf))
 	root.AddCommand(workItemsCmd(rf))
+	root.AddCommand(recurringCmd(rf))
 	root.AddCommand(evidenceCmd(rf))
 	root.AddCommand(policiesCmd(rf))
 	root.AddCommand(risksCmd(rf))
@@ -24,5 +25,4 @@ func Register(root *cobra.Command, rf *auth.RootFlags) {
 	root.AddCommand(obligationsCmd(rf))
 	root.AddCommand(exceptionsCmd(rf))
 	root.AddCommand(goalsCmd(rf))
-	root.AddCommand(recurringCmd(rf))
 }

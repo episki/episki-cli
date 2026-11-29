@@ -71,6 +71,7 @@ episki [resource] <command> [flags...]
 | `controls` | `list`, `get <id\|ref>` |
 | `programs` | `list`, `get <id>` |
 | `work-items` (`wi`, `tasks`) | `list [--kind K] [--archived]`, `get <id\|ref>`, `update <id\|ref> --status/--due/--name`, `archive`, `restore`, `comments <id\|ref>`, `comment <id\|ref> <text\|->` |
+| `recurring` (`schedules`) | `list`, `run <id>` |
 | `evidence` | `list`, `get <id>`, `upload <file>`, `verify <id> [--version N]` |
 | `policies` | `list`, `get <id>` |
 | `risks` | `list`, `get <id\|ref>` |
@@ -78,7 +79,6 @@ episki [resource] <command> [flags...]
 | `obligations` | `list`, `get <id\|ref>` |
 | `exceptions` | `list`, `get <id>` |
 | `goals` | `list`, `get <id>` |
-| `recurring` (`schedules`) | `list`, `run <id>` |
 
 Assessments, reviews, decisions and the rest of the work-item kinds are
 `work-items list --kind <kind>` — they all live in one table.

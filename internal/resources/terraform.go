@@ -91,7 +91,13 @@ func terraformPushCmd(rf *auth.RootFlags) *cobra.Command {
 			checksum := hex.EncodeToString(sum[:])
 			size := int64(len(data))
 
-			prep, err := appapi.PrepareTerraformUpload(ctx, appURL, c.cred.Token, stack, size, checksum)
+			// Reading stdin can take as long as the producer does, so the
+			// token is checked after it, and again before each later step.
+			token, err := c.freshToken(ctx)
+			if err != nil {
+				return err
+			}
+			prep, err := appapi.PrepareTerraformUpload(ctx, appURL, token, stack, size, checksum)
 			if err != nil {
 				return err
 			}
@@ -99,7 +105,10 @@ func terraformPushCmd(rf *auth.RootFlags) *cobra.Command {
 				prep, bytes.NewReader(data), size); err != nil {
 				return err
 			}
-			done, err := appapi.CompleteTerraformUpload(ctx, appURL, c.cred.Token, prep.UploadID)
+			if token, err = c.freshToken(ctx); err != nil {
+				return fmt.Errorf("%w\nThe state uploaded but was not queued (upload %s) — push again", err, prep.UploadID)
+			}
+			done, err := appapi.CompleteTerraformUpload(ctx, appURL, token, prep.UploadID)
 			if err != nil {
 				return fmt.Errorf("%w\nThe state uploaded but was not queued (upload %s) — push again", err, prep.UploadID)
 			}
@@ -188,11 +197,22 @@ func waitForTerraformUpload(ctx context.Context, c *conn, id string, timeout tim
 	tick := time.NewTicker(2 * time.Second)
 	defer tick.Stop()
 	for {
+		if _, err := c.freshToken(ctx); err != nil {
+			return nil, err
+		}
+		// The wait's context bounds each request too, so a hung request
+		// can't outlast --wait-timeout or ignore Ctrl-C.
 		raw, _, err := c.client.From("terraform_state_uploads").
 			Select(terraformUploadSelect, "", false).
 			Eq("id", id).
 			Single().
-			Execute()
+			ExecuteWithContext(ctx)
+		if err != nil && errors.Is(ctx.Err(), context.DeadlineExceeded) {
+			return nil, fmt.Errorf("upload %s was still being parsed after %s — check `episki terraform uploads`", id, timeout)
+		}
+		if err != nil && ctx.Err() != nil {
+			return nil, ctx.Err()
+		}
 		if err != nil {
 			return nil, notFoundErr(err, "terraform upload", id)
 		}

@@ -24,7 +24,7 @@ func TestPrepareEvidenceUploadRequestShape(t *testing.T) {
 	defer srv.Close()
 
 	got, err := PrepareEvidenceUpload(context.Background(), srv.URL, "jwt-1",
-		"f.pdf", "application/pdf", 1234, strings.Repeat("a", 64))
+		"f.pdf", "application/pdf", 1234, strings.Repeat("a", 64), "")
 	if err != nil {
 		t.Fatalf("PrepareEvidenceUpload: %v", err)
 	}
@@ -60,7 +60,7 @@ func TestPrepareEvidenceUploadOmitsEmptyMime(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	if _, err := PrepareEvidenceUpload(context.Background(), srv.URL, "t", "notes", "", 10, "abc"); err != nil {
+	if _, err := PrepareEvidenceUpload(context.Background(), srv.URL, "t", "notes", "", 10, "abc", ""); err != nil {
 		t.Fatalf("PrepareEvidenceUpload: %v", err)
 	}
 	if _, present := gotBody["mime_type"]; present {
@@ -74,7 +74,7 @@ func TestPrepareEvidenceUploadDuplicate(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	got, err := PrepareEvidenceUpload(context.Background(), srv.URL, "t", "f.pdf", "application/pdf", 1, "abc")
+	got, err := PrepareEvidenceUpload(context.Background(), srv.URL, "t", "f.pdf", "application/pdf", 1, "abc", "")
 	if err != nil {
 		t.Fatalf("PrepareEvidenceUpload: %v", err)
 	}
@@ -92,7 +92,7 @@ func TestAppErrorPrefersStatusMessage(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	_, err := PrepareEvidenceUpload(context.Background(), srv.URL, "t", "f.tar", "application/x-tar", 1, "abc")
+	_, err := PrepareEvidenceUpload(context.Background(), srv.URL, "t", "f.tar", "application/x-tar", 1, "abc", "")
 	if err == nil {
 		t.Fatal("PrepareEvidenceUpload on 400 = nil error, want an error")
 	}
@@ -114,7 +114,7 @@ func TestCompleteEvidenceUploadRequestShape(t *testing.T) {
 	}))
 	defer srv.Close()
 
-	got, err := CompleteEvidenceUpload(context.Background(), srv.URL, "t", "e-1", "a-1", "f.pdf", "application/pdf", "abc")
+	got, err := CompleteEvidenceUpload(context.Background(), srv.URL, "t", "e-1", "a-1", "f.pdf", "application/pdf", "abc", VersionOptions{})
 	if err != nil {
 		t.Fatalf("CompleteEvidenceUpload: %v", err)
 	}

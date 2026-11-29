@@ -64,6 +64,7 @@ func evidenceCmd(rf *auth.RootFlags) *cobra.Command {
 		},
 	}.command(rf)
 	cmd.AddCommand(evidenceUploadCmd(rf))
+	cmd.AddCommand(evidenceVerifyCmd(rf))
 	return cmd
 }
 

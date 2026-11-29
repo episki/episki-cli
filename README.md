@@ -70,8 +70,9 @@ episki [resource] <command> [flags...]
 | `frameworks` | `list`, `get <id>` |
 | `controls` | `list`, `get <id\|ref>` |
 | `programs` | `list`, `get <id>` |
-| `work-items` (`wi`, `tasks`) | `list [--kind K] [--archived]`, `get <id\|ref>`, `update <id\|ref> --status/--due/--name`, `archive`, `restore` |
-| `evidence` | `list`, `get <id>`, `upload <file>` |
+| `work-items` (`wi`, `tasks`) | `list [--kind K] [--archived]`, `get <id\|ref>`, `update <id\|ref> --status/--due/--name`, `archive`, `restore`, `comments <id\|ref>`, `comment <id\|ref> <text\|->` |
+| `recurring` (`schedules`) | `list`, `run <id>` |
+| `evidence` | `list`, `get <id>`, `upload <file>`, `verify <id> [--version N]` |
 | `policies` | `list`, `get <id>` |
 | `risks` | `list`, `get <id\|ref>` |
 | `vendors` | `list`, `get <id>` |
@@ -98,7 +99,20 @@ episki evidence upload ./soc2.pdf --evidence 7f3c…   # attach to an existing r
 ```
 
 By default a new evidence record is created, named after the file; `--evidence`
-attaches to an existing one instead. Files are de-duplicated by SHA-256 across
+attaches to an existing one instead. To replace a record's file rather than add
+another, upload it as a new version:
+
+```sh
+episki evidence upload ./soc2-2027.pdf --evidence 7f3c… --new-version --renewal --note "FY27 report"
+```
+
+`--renewal` moves the record's valid-through date forward from today, as the
+web app's renewal prompt does; without it a replacement keeps the expiry.
+
+`episki evidence verify <id>` checks a version against episki's tamper-evident
+ledger: digests, ledger entry, Merkle proofs, the signed checkpoint and its
+timestamp. It exits non-zero on a mismatch, and `--json` returns the proof
+material for offline re-verification. Files are de-duplicated by SHA-256 across
 the workspace, so re-uploading bytes that are already there reports the
 existing record and uploads nothing — safe to run on every CI build.
 

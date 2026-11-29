@@ -24,4 +24,5 @@ func Register(root *cobra.Command, rf *auth.RootFlags) {
 	root.AddCommand(obligationsCmd(rf))
 	root.AddCommand(exceptionsCmd(rf))
 	root.AddCommand(goalsCmd(rf))
+	root.AddCommand(terraformCmd(rf))
 }

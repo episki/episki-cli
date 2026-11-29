@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"regexp"
 	"strings"
+	"time"
 
 	"github.com/episki/episki-cli/internal/api"
 	"github.com/episki/episki-cli/internal/auth"
@@ -69,4 +70,32 @@ func notFoundErr(err error, kind, arg string) error {
 		return fmt.Errorf("no %s found matching %q in the active workspace", kind, arg)
 	}
 	return err
+}
+
+// tokenSkew is how close to expiry freshToken refreshes. Wider than the
+// resolver's 60s: a step that follows (an upload, a parse wait) can run for
+// minutes.
+const tokenSkew = 2 * time.Minute
+
+// freshToken returns an access token that will outlive the next step,
+// refreshing an OAuth session that is about to expire and pointing the
+// PostgREST client at the new token. A refresh continues the same session,
+// so the workspace stays pinned; if it somehow comes back different, the
+// step is refused rather than run against another workspace. API-key
+// credentials are returned as they are.
+func (c *conn) freshToken(ctx context.Context) (string, error) {
+	if c.cred.Kind != auth.CredOAuthSession || c.cred.Session == nil || !c.cred.Session.IsExpired(tokenSkew) {
+		return c.cred.Token, nil
+	}
+	ws := c.workspaceID()
+	next, err := auth.RefreshSession(ctx, c.cred.Session)
+	if err != nil {
+		return "", fmt.Errorf("refresh session: %w", err)
+	}
+	if got := auth.WorkspaceID(next.AccessToken); got != ws {
+		return "", fmt.Errorf("the refreshed session is in workspace %q, not %q — run `episki workspaces use` and retry", got, ws)
+	}
+	c.cred.Session, c.cred.Token = next, next.AccessToken
+	c.client.SetAuthToken(next.AccessToken)
+	return next.AccessToken, nil
 }

@@ -29,6 +29,11 @@ type Config struct {
 	// never use these values as a filter source.
 	Workspace Workspace `toml:"workspace,omitempty"`
 
+	// OAuth is the CLI's own registration with the project's OAuth server,
+	// made on first `episki auth login`. Not a secret: a public client whose
+	// sign-ins still need the person's approval in the browser.
+	OAuth OAuthClient `toml:"oauth,omitempty"`
+
 	LastUpdateCheckUnix int64 `toml:"last_update_check_unix,omitempty"`
 }
 
@@ -44,6 +49,16 @@ type Supabase struct {
 	// Provider is the default OAuth provider used by `episki auth login`,
 	// e.g. "google" or "azure". Override per-invocation with `--provider`.
 	Provider string `toml:"provider,omitempty"`
+}
+
+// OAuthClient is a dynamically registered public OAuth client. The redirect
+// URI (a loopback port) is matched exactly, so it is reused with the client.
+type OAuthClient struct {
+	ClientID    string `toml:"client_id,omitempty"`
+	RedirectURI string `toml:"redirect_uri,omitempty"`
+	// ProjectURL is the Supabase project the client was registered with, so
+	// pointing the CLI at another project registers afresh.
+	ProjectURL string `toml:"project_url,omitempty"`
 }
 
 // Workspace is the last workspace selected via `episki workspaces use`.
@@ -131,26 +146,86 @@ func readFromDisk() (Config, error) {
 	return cfg, nil
 }
 
-// Save writes the config back to disk, creating parents as needed.
+// saveMu serializes this process's config writes. The update check runs in
+// a goroutine beside every command, so without it two writers could
+// interleave.
+var saveMu sync.Mutex
+
+// Save writes cfg to disk as-is, replacing the file atomically. Prefer
+// Update: cfg from Load carries environment overrides and defaults, and
+// saving it would persist those.
 func Save(cfg Config) error {
+	saveMu.Lock()
+	defer saveMu.Unlock()
+	return writeFile(cfg)
+}
+
+// Update changes the config on disk with a read-modify-write: it reads the
+// file as written (without defaults or environment overrides), lets fn change
+// only the fields it owns, and replaces the file atomically. Two callers
+// updating different fields therefore keep each other's changes, and a
+// temporary SUPABASE_URL or EPISKI_APP_URL never ends up saved.
+func Update(fn func(*Config)) error {
+	saveMu.Lock()
+	defer saveMu.Unlock()
+	cfg, err := readFileOnly()
+	if err != nil {
+		return err
+	}
+	fn(&cfg)
+	return writeFile(cfg)
+}
+
+func readFileOnly() (Config, error) {
+	var cfg Config
+	path, err := Path()
+	if err != nil {
+		return cfg, err
+	}
+	data, err := os.ReadFile(path)
+	switch {
+	case errors.Is(err, os.ErrNotExist):
+		return cfg, nil
+	case err != nil:
+		return cfg, fmt.Errorf("read config: %w", err)
+	}
+	if err := toml.Unmarshal(data, &cfg); err != nil {
+		return cfg, fmt.Errorf("parse config: %w", err)
+	}
+	return cfg, nil
+}
+
+// writeFile writes to a temp file beside config.toml and renames it into
+// place, so a reader (or another process) never sees a half-written file.
+func writeFile(cfg Config) error {
 	path, err := Path()
 	if err != nil {
 		return err
 	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
+	dir := filepath.Dir(path)
+	if err := os.MkdirAll(dir, 0o700); err != nil {
 		return err
 	}
-
-	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_TRUNC, 0o600)
+	f, err := os.CreateTemp(dir, ".config-*.toml")
 	if err != nil {
 		return err
 	}
-	defer f.Close()
-
-	if err := toml.NewEncoder(f).Encode(cfg); err != nil {
+	tmp := f.Name()
+	defer os.Remove(tmp) // no-op once renamed
+	if err := f.Chmod(0o600); err != nil {
+		f.Close()
 		return err
 	}
-
+	if err := toml.NewEncoder(f).Encode(cfg); err != nil {
+		f.Close()
+		return err
+	}
+	if err := f.Close(); err != nil {
+		return err
+	}
+	if err := os.Rename(tmp, path); err != nil {
+		return err
+	}
 	loadOnce = sync.Once{}
 	return nil
 }

@@ -167,3 +167,53 @@ func writeConfig(t *testing.T, dir, body string) {
 		t.Fatalf("write config: %v", err)
 	}
 }
+
+// Update must not persist environment overrides or defaults, and two callers
+// updating different fields must keep each other's changes.
+func TestUpdateKeepsOtherFieldsAndSkipsEnv(t *testing.T) {
+	isolate(t)
+	t.Setenv("SUPABASE_URL", "http://temporary-project")
+	t.Setenv("EPISKI_APP_URL", "http://temporary-app")
+
+	if err := Update(func(c *Config) { c.OAuth = OAuthClient{ClientID: "client-1"} }); err != nil {
+		t.Fatal(err)
+	}
+	if err := Update(func(c *Config) { c.LastUpdateCheckUnix = 42 }); err != nil {
+		t.Fatal(err)
+	}
+	got, err := readFileOnly()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got.OAuth.ClientID != "client-1" || got.LastUpdateCheckUnix != 42 {
+		t.Errorf("file = %+v, want both updates kept", got)
+	}
+	if got.Supabase.URL != "" || got.AppURL != "" {
+		t.Errorf("env overrides were saved: supabase=%q app=%q", got.Supabase.URL, got.AppURL)
+	}
+}
+
+func TestUpdateIsSafeConcurrently(t *testing.T) {
+	isolate(t)
+	done := make(chan struct{})
+	for i := 0; i < 20; i++ {
+		go func(i int) {
+			defer func() { done <- struct{}{} }()
+			if i%2 == 0 {
+				_ = Update(func(c *Config) { c.OAuth.ClientID = "c" })
+			} else {
+				_ = Update(func(c *Config) { c.Workspace.ID = "w" })
+			}
+		}(i)
+	}
+	for i := 0; i < 20; i++ {
+		<-done
+	}
+	got, err := readFileOnly()
+	if err != nil {
+		t.Fatalf("config unreadable after concurrent writes: %v", err)
+	}
+	if got.OAuth.ClientID != "c" || got.Workspace.ID != "w" {
+		t.Errorf("lost an update: %+v", got)
+	}
+}

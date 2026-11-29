@@ -3,6 +3,7 @@ package appapi
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
@@ -120,5 +121,24 @@ func TestSwitchWorkspaceUnreachableApp(t *testing.T) {
 	// The URL belongs in the message: a wrong EPISKI_APP_URL is the usual cause.
 	if !strings.Contains(err.Error(), url) {
 		t.Errorf("error = %q, want it to name the url it called", err)
+	}
+}
+
+// Core answers a session that can't hold a workspace with a coded 403; the
+// code is what lets `workspaces use` explain the fix instead of the message.
+func TestSwitchWorkspaceSurfacesErrorCode(t *testing.T) {
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.WriteHeader(http.StatusForbidden)
+		_, _ = w.Write([]byte(`{"statusCode":403,"statusMessage":"Enter your two-factor authentication code to continue.","data":{"code":"mfa_required"}}`))
+	}))
+	defer srv.Close()
+
+	err := SwitchWorkspace(context.Background(), srv.URL, "t", "ws-1")
+	var ae *Error
+	if !errors.As(err, &ae) || ae.Code != "mfa_required" {
+		t.Fatalf("err = %v, want an *Error with code mfa_required", err)
+	}
+	if !strings.Contains(err.Error(), "two-factor") {
+		t.Errorf("message lost: %v", err)
 	}
 }

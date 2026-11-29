@@ -45,8 +45,7 @@ func CheckOnce(ctx context.Context, currentVersion string) {
 		return
 	}
 
-	cfg.LastUpdateCheckUnix = time.Now().Unix()
-	_ = config.Save(cfg)
+	_ = config.Update(func(c *config.Config) { c.LastUpdateCheckUnix = time.Now().Unix() })
 
 	if isNewer(currentVersion, latest) {
 		fmt.Fprintf(os.Stderr,

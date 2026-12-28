@@ -1,14 +1,11 @@
 name: review-gate
 
-# Keeps a PR unmergeable while Copilot is still reviewing it. The logic lives
-# once, in episki/core (.github/workflows/review-gate.yml; see core's
-# .github/CLAUDE.md, *AI review gate*). This caller only supplies the triggers,
-# which a ruleset-required workflow cannot (it ignores `types:`, so a draft
-# marked ready would never be re-gated). The org ruleset `AI review gate`
-# requires the `copilot-review` status it posts.
+# Keeps a PR unmergeable while Copilot is still reviewing it, by posting the
+# `copilot-review` commit status. The logic lives once, in episki/.github.
 #
-# pull_request_target runs main's copy of this file and of core's, never the
-# PR's, and neither checks out PR code. A change here takes effect once on main.
+# pull_request_target runs main's copy of this file, never the PR's, and the
+# called workflow never checks out PR code. A change here takes effect once it
+# is on main. Keep the pin a full commit SHA; Dependabot updates it.
 
 on:
   pull_request_target:
@@ -18,12 +15,11 @@ on:
   merge_group:
     types: [checks_requested]
 
-permissions:
-  contents: read
+permissions: {}
 
 jobs:
   gate:
     permissions:
-      pull-requests: read
-      statuses: write
-    uses: episki/core/.github/workflows/review-gate.yml@main
+      pull-requests: read # list the PR's reviews
+      statuses: write # post copilot-review
+    uses: episki/.github/.github/workflows/review-gate.yml@2fbba294a85dccdabb146492381284e820bba934 # v1.0.0

@@ -1,5 +1,14 @@
 # Changelog
 
+## [1.2.1](https://github.com/episki/episki-cli/compare/v1.2.0...v1.2.1) (2026-12-28)
+
+
+### Bug Fixes
+
+* **deps:** build with go 1.26.12 ([#23](https://github.com/episki/episki-cli/issues/23)) ([8f7bf10](https://github.com/episki/episki-cli/commit/8f7bf1015d7956dc4cd06a6f38eda9b87aea1e22))
+* **deps:** Bump the go group across 1 directory with 2 updates ([#20](https://github.com/episki/episki-cli/issues/20)) ([6b4a427](https://github.com/episki/episki-cli/commit/6b4a427016b0fc01f1933b366f3032ef49904f32))
+* **deps:** update dbus to 5.2.4 and pflag to 1.0.10 ([#25](https://github.com/episki/episki-cli/issues/25)) ([cd4096a](https://github.com/episki/episki-cli/commit/cd4096a1c48cfbfac71ee83cbf79041e43bb799e))
+
 ## [1.2.0](https://github.com/episki/episki-cli/compare/v1.1.2...v1.2.0) (2026-11-29)
 
 
